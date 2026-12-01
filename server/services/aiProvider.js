@@ -10,13 +10,15 @@ function sanitizeAiSpec(value) {
   if (!value || typeof value !== 'object') throw new Error('AI specification was not an object.');
   const spec = {};
   if (ALLOWED_TYPES.has(value.projectType)) spec.projectType = value.projectType;
-  for (const key of ['width', 'depth', 'floors', 'bedrooms', 'bathrooms']) {
+  for (const key of ['width', 'depth', 'floors', 'bedrooms', 'bathrooms', 'shopsPerFloor', 'officesPerFloor']) {
     if (Number.isFinite(Number(value[key]))) spec[key] = Number(value[key]);
   }
   if (['meters', 'feet', 'marla', 'kanal'].includes(value.unit)) spec.unit = value.unit;
   if (['Modern', 'Contemporary', 'Traditional', 'Minimalist'].includes(value.style)) spec.style = value.style;
   if (typeof value.location === 'string') spec.location = value.location.slice(0, 80);
-  if (typeof value.parking === 'boolean') spec.parking = value.parking;
+  for (const key of ['parking', 'garden', 'balconies']) {
+    if (typeof value[key] === 'boolean') spec[key] = value[key];
+  }
   if (ALLOWED_ARCHETYPES.has(value.layoutArchetype)) spec.layoutArchetype = value.layoutArchetype;
   return spec;
 }
@@ -52,8 +54,8 @@ export async function interpretDesign(prompt, previous, env) {
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: 'Extract a construction design specification as JSON with projectType, width, depth, floors, unit, style, location, bedrooms, bathrooms, parking, and layoutArchetype. layoutArchetype must be one of: central-hall, open-plan, courtyard, l-shape, front-public, split-wing, linear-spine, compact-core. Prefer a distinctive archetype that fits the brief (courtyard for inward plans, l-shape for corner plots, open-plan for modern, central-hall for traditional). Do not invent dimensions that the user did not state.' },
-          { role: 'user', content: prompt },
+          { role: 'system', content: 'Extract a construction design specification as JSON with projectType, width, depth, floors, unit, style, location, bedrooms, bathrooms, shopsPerFloor, officesPerFloor, parking, garden, balconies, and layoutArchetype. bedrooms and bathrooms are totals for the whole building. layoutArchetype must be one of: central-hall, open-plan, courtyard, l-shape, front-public, split-wing, linear-spine, compact-core. Prefer a distinctive archetype that fits the brief (courtyard for inward plans, l-shape for corner plots, open-plan for modern, central-hall for traditional). Do not invent dimensions that the user did not state. If a current specification is provided, the user is adjusting that existing design: return the full updated specification, changing only what the request asks for and keeping every other current value.' },
+          { role: 'user', content: previous?.projectType ? `Current specification: ${JSON.stringify({ projectType: previous.projectType, width: previous.width, depth: previous.depth, floors: previous.floors, unit: previous.unit, style: previous.style, location: previous.location, bedrooms: previous.bedrooms, bathrooms: previous.bathrooms, shopsPerFloor: previous.shopsPerFloor, officesPerFloor: previous.officesPerFloor, parking: previous.parking, garden: previous.garden, balconies: previous.balconies, layoutArchetype: previous.layoutArchetype })}\nAdjustment request: ${prompt}` : prompt },
         ],
       }),
     });
