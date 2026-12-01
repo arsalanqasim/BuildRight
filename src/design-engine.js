@@ -147,6 +147,23 @@ export function createDesignFromPrompt(prompt, previous = {}) {
   if (bedrooms) config.bedrooms = clamp(bedrooms, 1, 12);
   if (bathrooms) config.bathrooms = clamp(bathrooms, 1, 12);
   else if (/attached bathrooms?/.test(text) && config.bedrooms) config.bathrooms = config.bedrooms;
+  // Follow-up commands: keep the previous counts unless the command sets an
+  // absolute number (handled above) or asks to add/remove rooms.
+  const adjustCount = (label, current, fallback) => {
+    const add = text.match(new RegExp(`\\b(?:add|another)\\b[^.]{0,24}?\\b(\\d+|one|two|three|four)?\\s*(?:more\\s+)?${label}s?\\b`));
+    const remove = text.match(new RegExp(`\\b(?:remove|delete)\\b[^.]{0,24}?\\b(\\d+|one|two|three|four)?\\s*${label}s?\\b`));
+    if (add) return clamp((current || fallback) + (Number(add[1]) || numberWords[add[1]] || 1), 1, 12);
+    if (remove) return clamp((current || fallback) - (Number(remove[1]) || numberWords[remove[1]] || 1), 1, 12);
+    return current;
+  };
+  if (!bedrooms) {
+    const next = adjustCount('bedroom', previous.bedrooms, 2);
+    if (next) config.bedrooms = next;
+  }
+  if (!bathrooms && config.bathrooms !== config.bedrooms) {
+    const next = adjustCount('bathroom', previous.bathrooms, 1);
+    if (next) config.bathrooms = next;
+  }
   if (/\bbalcon/.test(text)) config.balconies = true;
   if (!dimensionMatch && !marlaSize && !kanalSize && !previous.width) {
     assumptions.push('No plot dimensions were provided, so a default 18 × 14 metre footprint was assumed.');
@@ -453,14 +470,27 @@ function layoutByArchetype(config, names, archetype) {
   return rooms;
 }
 
+/** Split a building-wide total across floors as evenly as possible (earlier floors take the remainder). */
+function distributeAcrossFloors(total, floors, floorIndex) {
+  const base = Math.floor(total / floors);
+  return base + (floorIndex < total % floors ? 1 : 0);
+}
+
 function houseRoomNames(config, floorIndex = 0) {
-  const bedCount = config.bedrooms || 2;
-  const bathCount = config.bathrooms || 1;
+  // bedrooms/bathrooms are totals for the whole building (what the panel and
+  // the brief state), distributed across floors with continuous numbering.
+  const floors = Math.max(1, config.floors || 1);
+  const totalBed = config.bedrooms || 2;
+  const totalBath = config.bathrooms || 1;
+  const bedCount = distributeAcrossFloors(totalBed, floors, floorIndex);
+  const bathCount = distributeAcrossFloors(totalBath, floors, floorIndex);
+  const bedStart = Array.from({ length: floorIndex }, (_, index) => distributeAcrossFloors(totalBed, floors, index)).reduce((sum, value) => sum + value, 0);
+  const bathStart = Array.from({ length: floorIndex }, (_, index) => distributeAcrossFloors(totalBath, floors, index)).reduce((sum, value) => sum + value, 0);
   const names = floorIndex === 0
     ? ['Living Room', 'Kitchen', 'Dining Room']
     : ['Family Lounge', 'Study'];
-  for (let index = 1; index <= bedCount; index += 1) names.push(`Bedroom ${index}`);
-  for (let index = 1; index <= bathCount; index += 1) names.push(`Bathroom ${index}`);
+  for (let index = 1; index <= bedCount; index += 1) names.push(`Bedroom ${bedStart + index}`);
+  for (let index = 1; index <= bathCount; index += 1) names.push(`Bathroom ${bathStart + index}`);
   if (config.floors > 1) names.push('Staircase');
   if (config.balconies) names.push('Balcony');
   if (config.parking && floorIndex === 0) names.push('Parking');
