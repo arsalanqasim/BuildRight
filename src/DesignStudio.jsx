@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Box,
   Check,
-  ChevronDown,
   Clock3,
   Copy,
   Download,
@@ -82,7 +81,7 @@ export default function DesignStudio() {
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState([]);
   const [firstPerson, setFirstPerson] = useState(false);
-  const [configDraft, setConfigDraft] = useState({ type: 'House', width: 18, depth: 14, floors: 2, unit: 'meters', style: 'Modern', location: 'Islamabad', budget: '', material: 'concrete' });
+  const [configDraft, setConfigDraft] = useState({ type: 'House', width: 18, depth: 14, floors: 2, unit: 'meters', style: 'Modern', location: 'Islamabad', budget: '', material: 'concrete', bedrooms: 3, bathrooms: 2, shopsPerFloor: 4, officesPerFloor: 4, parking: false, garden: false, balconies: false });
   const fileInput = useRef(null);
 
   const svg = useMemo(() => {
@@ -236,6 +235,14 @@ export default function DesignStudio() {
         style: resultConfig.style,
         location: resultConfig.location,
         budget: resultConfig.budget,
+        material: resultConfig.exteriorMaterial || 'concrete',
+        bedrooms: resultConfig.bedrooms || 2,
+        bathrooms: resultConfig.bathrooms || 1,
+        shopsPerFloor: resultConfig.shopsPerFloor || 4,
+        officesPerFloor: resultConfig.officesPerFloor || 4,
+        parking: Boolean(resultConfig.parking),
+        garden: Boolean(resultConfig.garden),
+        balconies: Boolean(resultConfig.balconies),
       });
       setSelectedFloor((current) => Math.min(current, resultConfig.floors - 1));
       setGenerationSource(source);
@@ -277,7 +284,12 @@ export default function DesignStudio() {
         setValidationError('Enter plot width and depth before generating. Missing essential dimensions are not invented.');
         return;
       }
-      const brief = `${configuration.projectType}, ${configuration.floors} floors, ${configuration.width} by ${configuration.depth} ${configuration.unit}, ${configuration.style} style, ${configuration.location}, exterior ${configuration.exteriorMaterial}`;
+      const isHome = ['House', 'Apartment'].includes(configuration.projectType);
+      const counts = isHome
+        ? `, ${configuration.bedrooms} bedrooms, ${configuration.bathrooms} bathrooms`
+        : `, ${configuration.shopsPerFloor} shops, ${configuration.officesPerFloor} offices`;
+      const extras = [configuration.parking ? 'parking' : '', configuration.garden ? 'garden' : '', configuration.balconies ? 'balconies' : ''].filter(Boolean).join(', ');
+      const brief = `${configuration.projectType}, ${configuration.floors} floors, ${configuration.width} by ${configuration.depth} ${configuration.unit}, ${configuration.style} style, ${configuration.location}, exterior ${configuration.exteriorMaterial}${counts}${extras ? `, ${extras}` : ''}`;
       generate(brief, { newDesign: true, configuration });
     } catch (error) {
       setValidationError(error.message);
@@ -631,24 +643,33 @@ export default function DesignStudio() {
               <div className="mb-7 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-brand-orange"><WandSparkles className="h-7 w-7" /></div>
                 <h2 className="mt-5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Welcome to BuildRight AI Designer</h2>
-                <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-500">Describe your dream construction project, and our geometry engine will turn the brief into an editable 2D floor plan and interactive 3D concept.</p>
+                <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-500">Pick your building in the panel below — or describe it — and our geometry engine turns it into an editable 2D floor plan and interactive 3D concept. Afterwards, adjust it in plain words.</p>
               </div>
               <div className="mb-5 grid gap-3 md:grid-cols-3">
                 {STARTER_PROMPTS.map((example) => <button key={example} onClick={() => setPrompt(example)} className="rounded-2xl border border-slate-200 bg-white p-4 text-left text-xs leading-5 text-slate-600 transition hover:border-orange-200 hover:shadow-sm">{example}<ArrowRight className="mt-3 h-4 w-4 text-brand-orange" /></button>)}
               </div>
               <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
-                <button onClick={() => document.getElementById('design-config')?.classList.toggle('hidden')} className="flex w-full items-center justify-between text-left text-sm font-bold text-slate-800"><span>Optional quick configuration</span><ChevronDown className="h-4 w-4 text-slate-400" /></button>
-                <div id="design-config" className="mt-4 hidden grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="text-left"><p className="text-sm font-bold text-slate-800">Build from the panel</p><p className="mt-0.5 text-xs text-slate-500">Pick the building and its rooms — exact counts, no typing needed. You can adjust it with a prompt afterwards.</p></div>
+                <div id="design-config" className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
                   <label className="text-xs text-slate-500">Project type<SearchableSelect className="mt-1" value={configDraft.type} onChange={(next) => setConfigDraft({ ...configDraft, type: next })} options={PROJECT_TYPES} /></label>
                   <label className="text-xs text-slate-500">Width<input className="input mt-1" type="number" min="6" max="120" value={configDraft.width} onChange={(e) => setConfigDraft({ ...configDraft, width: Number(e.target.value) })} /></label>
                   <label className="text-xs text-slate-500">Depth<input className="input mt-1" type="number" min="6" max="120" value={configDraft.depth} onChange={(e) => setConfigDraft({ ...configDraft, depth: Number(e.target.value) })} /></label>
                   <label className="text-xs text-slate-500">Floors<input className="input mt-1" type="number" min="1" max="20" value={configDraft.floors} onChange={(e) => setConfigDraft({ ...configDraft, floors: Number(e.target.value) })} /></label>
+                  {['House', 'Apartment'].includes(configDraft.type) && <><label className="text-xs text-slate-500">Bedrooms (total)<input className="input mt-1" type="number" min="1" max="12" value={configDraft.bedrooms} onChange={(e) => setConfigDraft({ ...configDraft, bedrooms: Number(e.target.value) })} /></label>
+                  <label className="text-xs text-slate-500">Bathrooms (total)<input className="input mt-1" type="number" min="1" max="12" value={configDraft.bathrooms} onChange={(e) => setConfigDraft({ ...configDraft, bathrooms: Number(e.target.value) })} /></label></>}
+                  {['Plaza', 'Shop', 'Office', 'Commercial Building', 'University', 'School', 'Hospital'].includes(configDraft.type) && <><label className="text-xs text-slate-500">Shops per floor<input className="input mt-1" type="number" min="1" max="12" value={configDraft.shopsPerFloor} onChange={(e) => setConfigDraft({ ...configDraft, shopsPerFloor: Number(e.target.value) })} /></label>
+                  <label className="text-xs text-slate-500">Offices per floor<input className="input mt-1" type="number" min="1" max="12" value={configDraft.officesPerFloor} onChange={(e) => setConfigDraft({ ...configDraft, officesPerFloor: Number(e.target.value) })} /></label></>}
                   <label className="text-xs text-slate-500">Units<SearchableSelect className="mt-1" value={configDraft.unit} onChange={(next) => setConfigDraft({ ...configDraft, unit: next })} options={['meters', 'feet', 'marla', 'kanal']} /></label>
                   <label className="text-xs text-slate-500">Style<SearchableSelect className="mt-1" value={configDraft.style} onChange={(next) => setConfigDraft({ ...configDraft, style: next })} options={['Modern', 'Contemporary', 'Traditional', 'Minimalist']} /></label>
                   <label className="text-xs text-slate-500">Location<SearchableSelect className="mt-1" value={configDraft.location} onChange={(next) => setConfigDraft({ ...configDraft, location: next })} options={LOCATIONS} /></label>
                   <label className="text-xs text-slate-500">Exterior material<SearchableSelect className="mt-1" value={configDraft.material} onChange={(next) => setConfigDraft({ ...configDraft, material: next })} options={[{ value: 'concrete', label: 'Concrete' }, { value: 'brick', label: 'Brick' }, { value: 'stone', label: 'Stone' }, { value: 'wood', label: 'Wood' }, { value: 'plaster', label: 'Plaster' }, { value: 'stone-glass', label: 'Stone and glass' }, { value: 'metal', label: 'Metal' }]} /></label>
                   <label className="text-xs text-slate-500">Budget (optional)<input className="input mt-1" value={configDraft.budget} onChange={(e) => setConfigDraft({ ...configDraft, budget: e.target.value })} placeholder="PKR" /></label>
-                  <button onClick={createFromConfiguration} className="col-span-2 rounded-xl bg-brand-orange px-4 py-2 text-xs font-bold text-white md:col-span-4">Generate from configuration</button>
+                  <div className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-4">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" checked={configDraft.parking} onChange={(e) => setConfigDraft({ ...configDraft, parking: e.target.checked })} className="h-4 w-4 accent-orange-500" />Parking</label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" checked={configDraft.garden} onChange={(e) => setConfigDraft({ ...configDraft, garden: e.target.checked })} className="h-4 w-4 accent-orange-500" />Garden</label>
+                    {['House', 'Apartment'].includes(configDraft.type) && <label className="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" checked={configDraft.balconies} onChange={(e) => setConfigDraft({ ...configDraft, balconies: e.target.checked })} className="h-4 w-4 accent-orange-500" />Balconies</label>}
+                  </div>
+                  <button onClick={createFromConfiguration} className="col-span-2 rounded-xl bg-brand-orange px-4 py-2.5 text-xs font-bold text-white md:col-span-4">Generate building</button>
                 </div>
               </div>
               <ChatComposer prompt={prompt} setPrompt={setPrompt} onSend={() => generate(prompt, { newDesign: true })} isGenerating={isGenerating} attachment={attachment} setAttachment={setAttachment} fileInput={fileInput} />
@@ -791,6 +812,10 @@ export default function DesignStudio() {
                       <label className="text-slate-500">Floors<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="1" max="20" value={config.floors} onChange={(e) => adjustConfig('floors', Number(e.target.value))} /></label>
                       <label className="text-slate-500">Width ({config.unit})<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="6" max="120" value={config.width} onChange={(e) => adjustConfig('width', Number(e.target.value))} /></label>
                       <label className="text-slate-500">Depth ({config.unit})<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="6" max="120" value={config.depth} onChange={(e) => adjustConfig('depth', Number(e.target.value))} /></label>
+                      {['House', 'Apartment'].includes(config.projectType) && <><label className="text-slate-500">Bedrooms (total)<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="1" max="12" value={config.bedrooms || 2} onChange={(e) => adjustConfig('bedrooms', Number(e.target.value))} /></label>
+                      <label className="text-slate-500">Bathrooms (total)<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="1" max="12" value={config.bathrooms || 1} onChange={(e) => adjustConfig('bathrooms', Number(e.target.value))} /></label></>}
+                      {['Plaza', 'Shop', 'Office', 'Commercial Building', 'University', 'School', 'Hospital'].includes(config.projectType) && <><label className="text-slate-500">Shops per floor<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="1" max="12" value={config.shopsPerFloor || 4} onChange={(e) => adjustConfig('shopsPerFloor', Number(e.target.value))} /></label>
+                      <label className="text-slate-500">Offices per floor<input className="input mt-1 !rounded-lg !px-2 !py-2" type="number" min="1" max="12" value={config.officesPerFloor || 4} onChange={(e) => adjustConfig('officesPerFloor', Number(e.target.value))} /></label></>}
                     </div>
                     <p className="mt-3 text-xs text-slate-500">{config.style} · {config.location} · {config.rooms.length} rooms per floor · {config.exteriorMaterial || 'concrete'}</p>
                     {tab === 'model' && <ModelEditor config={config} selection={selection} onMaterial={setExterior} onRoomSize={applyRoomSize} />}
@@ -803,7 +828,7 @@ export default function DesignStudio() {
                     {isGenerating && <div className="flex items-center gap-2 text-xs text-brand-orange"><LoaderCircle className="h-4 w-4 animate-spin" />{generationStatus}</div>}
                   </div>
                   <div className="border-t border-slate-100 p-3">
-                    <ChatComposer prompt={prompt} setPrompt={setPrompt} onSend={() => generate(prompt)} isGenerating={isGenerating} attachment={attachment} setAttachment={setAttachment} fileInput={fileInput} compact />
+                    <ChatComposer prompt={prompt} setPrompt={setPrompt} onSend={() => generate(prompt)} isGenerating={isGenerating} attachment={attachment} setAttachment={setAttachment} fileInput={fileInput} compact placeholder="Adjust this design… e.g. add a bedroom, make it open-plan, move the staircase left" />
                   </div>
                 </aside>
               </div>
@@ -815,11 +840,11 @@ export default function DesignStudio() {
   );
 }
 
-function ChatComposer({ prompt, setPrompt, onSend, isGenerating, attachment, setAttachment, fileInput, compact = false }) {
+function ChatComposer({ prompt, setPrompt, onSend, isGenerating, attachment, setAttachment, fileInput, compact = false, placeholder = 'Describe a new building or tell me what to change…' }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm focus-within:border-orange-300">
       {attachment && <div className="mb-2 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><span className="truncate">{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remove attachment"><X className="h-4 w-4" /></button></div>}
-      <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); onSend(); } }} rows={compact ? 2 : 3} placeholder="Describe a new building or tell me what to change…" className="w-full resize-none border-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
+      <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); onSend(); } }} rows={compact ? 2 : 3} placeholder={placeholder} className="w-full resize-none border-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
       <div className="flex items-center justify-between border-t border-slate-100 pt-2">
         <div className="flex items-center gap-2"><button onClick={() => fileInput.current?.click()} aria-label="Attach reference" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Paperclip className="h-4 w-4" /></button><input ref={fileInput} type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => setAttachment(e.target.files?.[0] || null)} /><span className="text-[10px] text-slate-400">Design instructions are processed by the geometry fallback</span></div>
         <button onClick={onSend} disabled={!prompt.trim() || isGenerating} className="inline-flex items-center gap-2 rounded-lg bg-brand-orange px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-3.5 w-3.5" /> {isGenerating ? 'Generating' : 'Send'}</button>
