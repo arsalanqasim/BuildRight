@@ -49,10 +49,11 @@ test('interprets a marla house brief into labeled rooms and stated assumptions',
   assert.equal(config.style, 'Contemporary');
   assert.equal(config.unit, 'feet');
   assert.ok(config.width > 50 && config.width < 70);
-  assert.ok(config.rooms.some((room) => room.name === 'Bedroom 4'));
+  assert.ok(config.floorLayouts.flat().some((room) => room.name === 'Bedroom 4'));
+  assert.equal(config.floorLayouts.flat().filter((room) => room.name.startsWith('Bedroom')).length, 4);
   assert.ok(config.rooms.some((room) => room.name === 'Balcony'));
   assert.match(config.assumptions[0], /272\.25 sq ft per marla/);
-  assert.match(buildPlanSvg(config, 0), /Bedroom 4/);
+  assert.match(buildPlanSvg(config, 0), /Bedroom 1/);
 });
 
 test('builds a dimensioned plaza drawing and CAD exchange files from one specification', () => {
@@ -118,4 +119,27 @@ test('keeps infrastructure on its own template and states bridge limits', () => 
 test('rejects out-of-range dimensions and floor counts', () => {
   assert.throws(() => validateDesign({ width: 5, depth: 14, floors: 2 }), /width must be/);
   assert.throws(() => validateDesign({ width: 18, depth: 14, floors: 21 }), /Floor count must be/);
+});
+
+test('panel counts are building totals distributed across floors', () => {
+  const config = createDesignFromPrompt('House, 2 floors, 18 by 14 meters, Modern style, Islamabad, exterior concrete', { bedrooms: 5, bathrooms: 3 });
+  assert.equal(config.bedrooms, 5);
+  assert.equal(config.bathrooms, 3);
+  const bedrooms = config.floorLayouts.flat().filter((room) => room.name.startsWith('Bedroom'));
+  const bathrooms = config.floorLayouts.flat().filter((room) => room.name.startsWith('Bathroom'));
+  assert.equal(bedrooms.length, 5);
+  assert.equal(bathrooms.length, 3);
+  assert.deepEqual(bedrooms.map((room) => room.name), ['Bedroom 1', 'Bedroom 2', 'Bedroom 3', 'Bedroom 4', 'Bedroom 5']);
+});
+
+test('follow-up commands preserve panel counts and support add/remove', () => {
+  const initial = createDesignFromPrompt('Design a 2 floor house with 5 bedrooms and 2 bathrooms');
+  const restyled = createDesignFromPrompt('Make it traditional style', initial);
+  assert.equal(restyled.bedrooms, 5);
+  assert.equal(restyled.bathrooms, 2);
+  const added = createDesignFromPrompt('Add a bedroom', initial);
+  assert.equal(added.bedrooms, 6);
+  assert.equal(added.floorLayouts.flat().filter((room) => room.name.startsWith('Bedroom')).length, 6);
+  const removed = createDesignFromPrompt('Remove one bathroom', initial);
+  assert.equal(removed.bathrooms, 1);
 });
